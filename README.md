@@ -61,7 +61,7 @@ Run the tests with `python3 -m unittest discover tests`.
 
 - CIR model (like Vasicek, but prevents negative rates structurally)
 - Calibrate Vasicek parameters to real FGN (Nigerian government bond) yield history
-- A real Streamlit or Flask interface, once you're ready to build it yourself
+- A real Streamlit or Flask interface
 - Export simulation results to CSV for further analysis in Excel
 
 ## Concepts covered

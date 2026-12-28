@@ -8,6 +8,7 @@ Everything else (YTM, duration, convexity, simulation) will
 call into this module.
 """
 
+import math
 from dataclasses import dataclass
 
 
@@ -32,14 +33,26 @@ class Bond:
         receives. Every period pays a coupon; the FINAL period also repays
         the face value.
 
+        If the maturity is not a whole number of periods (e.g. 2.5 years with
+        annual coupons), payments are counted BACK from maturity, so the first
+        one arrives early (0.5, 1.5, 2.5). As with any bond bought between
+        coupon dates, that first coupon is still paid in full.
+
         Returns: list of tuples [(t1, cf1), (t2, cf2), ...]
         """
-        n_periods = int(round(self.years_to_maturity * self.coupon_frequency))
+        periods = self.years_to_maturity * self.coupon_frequency
+        # The tiny tolerance stops floating-point noise from adding a payment
+        n_periods = math.ceil(periods - 1e-9)
+        is_whole = abs(periods - n_periods) < 1e-9
         coupon_per_period = (self.coupon_rate * self.face_value) / self.coupon_frequency
 
         flows = []
         for i in range(1, n_periods + 1):
-            t = i / self.coupon_frequency  # time in years for this payment
+            # time in years for this payment
+            if is_whole:
+                t = i / self.coupon_frequency
+            else:
+                t = self.years_to_maturity - (n_periods - i) / self.coupon_frequency
             cash = coupon_per_period
             if i == n_periods:
                 cash += self.face_value  # final payment includes principal
@@ -58,6 +71,39 @@ class Bond:
         for t, cash in self.cash_flows():
             total += cash / (1 + discount_rate) ** t
         return total
+
+    def remaining_cash_flows(self, elapsed_years: float):
+        """
+        The cash flows still to come once elapsed_years have passed, with
+        times re-measured from that future date.
+
+        Payments due on or before that date have already been paid out, so
+        they are dropped. A payment originally due at t is now only
+        (t - elapsed_years) away.
+        """
+        if elapsed_years < 0:
+            raise ValueError("elapsed_years cannot be negative")
+
+        # The tiny tolerance stops floating-point noise from keeping a payment
+        # that falls exactly on the valuation date.
+        return [(t - elapsed_years, cash) for t, cash in self.cash_flows()
+                if t > elapsed_years + 1e-9]
+
+    def price_at(self, elapsed_years: float, discount_rate: float) -> float:
+        """
+        Price the bond as of elapsed_years from now, discounting only the
+        cash flows that remain. price_at(0, r) is the same as price(r).
+
+        Coupons already received are NOT included. Between coupon dates this
+        is the "dirty" price (it includes accrued interest).
+        """
+        flows = self.remaining_cash_flows(elapsed_years)
+        if not flows:
+            raise ValueError(
+                f"Bond has already matured after {elapsed_years} years "
+                f"(years_to_maturity={self.years_to_maturity})"
+            )
+        return sum(cash / (1 + discount_rate) ** t for t, cash in flows)
 
 
 if __name__ == "__main__":

@@ -30,6 +30,11 @@ class TestBond(unittest.TestCase):
         bond = Bond(1000, 0.05, 1, coupon_frequency=2)
         self.assertEqual(bond.cash_flows(), [(0.5, 25), (1, 1025)])
 
+    def test_fractional_maturity_cash_flows(self):
+        self.assertEqual(Bond(1000, 0.05, 2.5).cash_flows(),
+                         [(0.5, 50), (1.5, 50), (2.5, 1050)])
+        self.assertEqual(Bond(1000, 0.05, 0.4).cash_flows(), [(0.4, 1050)])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,6 +13,8 @@ This lets us answer risk questions like:
   - How wide is the range of outcomes?
 """
 
+from statistics import median
+
 from core.bond import Bond
 from core.vasicek import simulate_vasicek_path
 
@@ -33,6 +35,8 @@ def run_monte_carlo(bond: Bond, r0: float, kappa: float, theta: float, sigma: fl
     NOTE: these are bond PRICES at the horizon, not total returns. Coupons
     received along the way are not added in.
     """
+    if n_simulations < 1:
+        raise ValueError(f"n_simulations must be at least 1, got {n_simulations}")
     if not bond.remaining_cash_flows(horizon_years):
         raise ValueError(
             f"horizon_years ({horizon_years}) must be shorter than the bond's "
@@ -58,9 +62,10 @@ def run_monte_carlo(bond: Bond, r0: float, kappa: float, theta: float, sigma: fl
     n = len(final_prices)
 
     mean_price = sum(final_prices) / n
-    median_price = final_prices[n // 2]
-    worst_5pct = final_prices[int(n * 0.05)]   # 5th percentile = simple VaR
-    best_5pct = final_prices[int(n * 0.95)]    # 95th percentile
+    median_price = median(final_prices)
+    tail = int(n * 0.05)                       # outcomes to skip at each end
+    worst_5pct = final_prices[tail]            # 5th percentile = simple VaR
+    best_5pct = final_prices[n - 1 - tail]     # 95th percentile
 
     return {
         "n_simulations": n_simulations,

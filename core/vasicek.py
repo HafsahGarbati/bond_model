@@ -14,6 +14,7 @@ Simulated with the Euler-Maruyama method: at each small time step (dt),
 add both the mean-reversion pull and a random shock.
 """
 
+import math
 import random
 
 
@@ -31,19 +32,23 @@ def simulate_vasicek_path(r0: float, kappa: float, theta: float, sigma: float,
                                we take (more steps = smoother, more accurate)
 
     Returns: list of rates, one per time step, length = n_years*steps_per_year + 1
+    (rounded up if n_years is not a whole number of steps)
     """
-    if seed is not None:
-        random.seed(seed)
+    # A private generator, so seeding a path doesn't reset the random numbers
+    # used by the rest of the program.
+    rng = random.Random(seed) if seed is not None else random
 
-    dt = 1 / steps_per_year  # size of each time step, in years
-    n_steps = int(n_years * steps_per_year)
+    # Round UP to whole steps, then size them to land exactly on n_years.
+    # (The tolerance stops floating-point noise from adding a step.)
+    n_steps = math.ceil(n_years * steps_per_year - 1e-9)
+    dt = n_years / n_steps if n_steps > 0 else 0.0  # step size, in years
 
     r = r0
     path = [r]
 
     for _ in range(n_steps):
         mean_reversion_pull = kappa * (theta - r) * dt
-        random_shock = sigma * random.gauss(0, 1) * (dt ** 0.5)
+        random_shock = sigma * rng.gauss(0, 1) * (dt ** 0.5)
         r = r + mean_reversion_pull + random_shock
         path.append(r)
 

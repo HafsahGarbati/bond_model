@@ -273,7 +273,7 @@
       <div class="row2">
         <div class="field">
           <label>Observed Market Price <span class="val" id="marketPriceLabel">₦1,000</span></label>
-          <input type="range" id="marketPrice" min="200" max="20000" step="10" value="1000">
+          <input type="range" id="marketPrice" min="10" max="20000" step="10" value="1000">
         </div>
         <div class="field" style="display:flex; align-items:flex-end;">
           <button id="solveBtn" style="width:100%;">Solve for Yield</button>
@@ -456,9 +456,11 @@ function runMonteCarlo(face,couponRate,years,freq,r0,kappa,theta,sigma,horizon,n
   prices.sort((a,b)=>a-b);
   const n=prices.length;
   const mean = prices.reduce((a,b)=>a+b,0)/n;
-  const median = prices[Math.floor(n/2)];
-  const p5 = prices[Math.floor(n*0.05)];
-  const p95 = prices[Math.floor(n*0.95)];
+  const mid = Math.floor(n/2);
+  const median = n%2 ? prices[mid] : (prices[mid-1]+prices[mid])/2;
+  const tail = Math.floor(n*0.05);
+  const p5 = prices[tail];
+  const p95 = prices[n-1-tail];
   return {prices, mean, median, p5, p95, min:prices[0], max:prices[n-1]};
 }
 
@@ -498,8 +500,23 @@ function updateCertificate(){
 
   // keep market price slider sensible relative to face value
   const mp = $('marketPrice');
-  mp.max = Math.max(face*3, 2000);
+  mp.max = Math.max(face*3, 2000, Math.ceil(price*1.2/10)*10);
+  updateMarketPriceLabel(); // the browser may have clamped the value to the new max
+  clearResults();
 }
+
+function updateMarketPriceLabel(){
+  $('marketPriceLabel').textContent = naira(+$('marketPrice').value);
+}
+
+// Results on screen belong to the inputs they were computed from, so drop them
+// once those inputs change.
+function clearYtmResult(){ $('ytmResult').textContent = ''; }
+function clearSimResult(){
+  $('histWrap').style.display='none';
+  $('skewNote').style.display='none';
+}
+function clearResults(){ clearYtmResult(); clearSimResult(); }
 
 function updateRiskMetrics(){
   const {face,coupon,years,freq,rate} = getBondInputs();
@@ -513,7 +530,7 @@ function updateRiskMetrics(){
   $('convexity').textContent = conv.toFixed(1);
 
   const priceUp = bondPrice(face,coupon,years,freq,rate+0.02);
-  const priceDown = bondPrice(face,coupon,years,freq,Math.max(rate-0.02,0.0001));
+  const priceDown = bondPrice(face,coupon,years,freq,rate-0.02);
   $('shockUp').textContent = naira(priceUp) + ' (' + (((priceUp/price)-1)*100).toFixed(1) + '%)';
   $('shockDown').textContent = naira(priceDown) + ' (+' + (((priceDown/price)-1)*100).toFixed(1) + '%)';
 }
@@ -522,7 +539,8 @@ function updateRiskMetrics(){
   $(id).addEventListener('input', updateCertificate);
 });
 $('marketPrice').addEventListener('input', ()=>{
-  $('marketPriceLabel').textContent = naira(+$('marketPrice').value);
+  updateMarketPriceLabel();
+  clearYtmResult();
 });
 ['theta','kappa','sigma','horizon'].forEach(id=>{
   $(id).addEventListener('input', ()=>{
@@ -530,6 +548,7 @@ $('marketPrice').addEventListener('input', ()=>{
     $('kappaLabel').textContent = (+$('kappa').value).toFixed(2);
     $('sigmaLabel').textContent = (+$('sigma').value).toFixed(1)+'%';
     $('horizonLabel').textContent = $('horizon').value;
+    clearSimResult();
   });
 });
 
@@ -579,8 +598,10 @@ $('simBtn').addEventListener('click', ()=>{
   const skew = result.mean - result.median;
   const note = $('skewNote');
   note.style.display='block';
-  if(Math.abs(skew) > result.median*0.01){
+  if(skew > result.median*0.01){
     note.innerHTML = `Notice the mean (${naira(result.mean)}) and median (${naira(result.median)}) don't match — that's <b>convexity</b> at work. Because price curves upward as rates fall, a rate drop lifts the price more than an equal-sized rate rise cuts it, skewing the outcomes upward.`;
+  } else if(skew < -result.median*0.01){
+    note.innerHTML = `Here the mean (${naira(result.mean)}) sits below the median (${naira(result.median)}). Simulated rates are not allowed to fall below about -1%, and enough paths hit that floor to cap the best outcomes.`;
   } else {
     note.innerHTML = `Mean and median are close here — at this horizon and volatility, the convexity effect hasn't pulled the distribution noticeably off-center yet. Try raising volatility (σ) or the bond's years to maturity to see it emerge.`;
   }
@@ -642,7 +663,6 @@ function drawHistogram(prices, p5, p95, mean){
 
 // initial paint
 updateCertificate();
-$('marketPriceLabel').textContent = naira(+$('marketPrice').value);
 </script>
 </body>
 </html>

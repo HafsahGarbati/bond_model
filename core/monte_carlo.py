@@ -25,12 +25,20 @@ def run_monte_carlo(bond: Bond, r0: float, kappa: float, theta: float, sigma: fl
     reprice the bond using each path's FINAL rate, and summarize the
     resulting distribution of prices.
 
-    NOTE: the bond's OWN remaining maturity doesn't shrink in this simple
-    version -- we're asking "what would THIS bond be worth if repriced
-    under this future rate environment", holding its cash flow schedule
-    fixed. This is a simplification worth remembering as you extend the
-    model later.
+    The bond AGES along with the simulation: at the horizon, only the cash
+    flows still to come are priced (a 15yr bond has 10 years left after a
+    5yr horizon). horizon_years must therefore be shorter than the bond's
+    maturity, otherwise a ValueError is raised.
+
+    NOTE: these are bond PRICES at the horizon, not total returns. Coupons
+    received along the way are not added in.
     """
+    if not bond.remaining_cash_flows(horizon_years):
+        raise ValueError(
+            f"horizon_years ({horizon_years}) must be shorter than the bond's "
+            f"maturity ({bond.years_to_maturity} years)"
+        )
+
     final_prices = []
 
     for i in range(n_simulations):
@@ -43,7 +51,7 @@ def run_monte_carlo(bond: Bond, r0: float, kappa: float, theta: float, sigma: fl
         # Guard against unrealistic negative rates breaking the pricing formula
         final_rate = max(final_rate, -0.0099)
 
-        price = bond.price(final_rate)
+        price = bond.price_at(horizon_years, final_rate)
         final_prices.append(price)
 
     final_prices.sort()
@@ -75,7 +83,8 @@ if __name__ == "__main__":
     )
 
     print("15yr, 6% coupon bond, currently priced at par (r=6%)")
-    print("Simulating 5,000 possible rate paths, 5 years into the future:\n")
+    print("Simulating 5,000 possible rate paths, 5 years into the future")
+    print("(so the bond has 10 years left when it is repriced):\n")
     print(f"Current price today:        {b.price(0.06):.2f}")
     print(f"Mean simulated price:       {result['mean_price']:.2f}")
     print(f"Median simulated price:     {result['median_price']:.2f}")

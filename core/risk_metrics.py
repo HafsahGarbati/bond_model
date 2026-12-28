@@ -42,8 +42,8 @@ def convexity(bond: Bond, discount_rate: float) -> float:
     Convexity captures the CURVATURE of the price-yield relationship.
 
     Duration alone assumes price moves in a straight line as rates change,
-    but the real relationship is a curve (we saw this in Phase 1 -- price
-    doesn't fall linearly as rate rises, it falls at a DECREASING rate).
+    but the real relationship is a curve (price falls at a DECREASING rate
+    as the discount rate rises).
     Convexity corrects for that curve, and matters more for large rate moves.
 
         Convexity = sum( t * (t+1) * CF_t / (1+r)^(t+2) ) / Price
@@ -62,8 +62,7 @@ def estimate_price_change(bond: Bond, discount_rate: float, rate_change: float) 
       2. Duration + Convexity approximation (curved, 2nd order)
       3. The EXACT price, by just re-running the full pricing formula
 
-    This lets you SEE how much accuracy convexity adds, especially for
-    bigger rate_change values.
+    Convexity adds the most accuracy for bigger rate_change values.
     """
     price_now = bond.price(discount_rate)
     d_mod = modified_duration(bond, discount_rate)

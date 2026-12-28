@@ -4,9 +4,8 @@ core/ytm.py
 Solving for Yield to Maturity (YTM): given a bond and its MARKET PRICE,
 find the discount rate that would produce that price.
 
-We can't solve this algebraically (see explanation in chat), so we use
-the bisection method: repeatedly halve a search range until we've
-narrowed in on the answer.
+YTM has no closed-form solution, so this uses the bisection method:
+repeatedly halve a search range until it narrows in on the answer.
 """
 
 from core.bond import Bond
@@ -24,8 +23,29 @@ def solve_ytm(bond: Bond, market_price: float,
     tolerance    : how close (in currency, e.g. Naira) the computed price
                    must get to market_price before we stop.
     max_iterations: safety cap so we never loop forever.
-    verbose      : if True, print each iteration so you can watch it converge.
+    verbose      : if True, print each iteration.
+
+    Raises ValueError if the price is not positive, the bond has no cash flows
+    left, or no rate between low and high produces market_price.
     """
+    if not market_price > 0:  # written this way so NaN is rejected too
+        raise ValueError(f"market_price must be positive, got {market_price}")
+    if not bond.cash_flows():
+        raise ValueError("Bond has no remaining cash flows, so it has no YTM")
+
+    # Bisection only works if the answer lies between low and high. Price falls
+    # as the rate rises, so low gives the highest price and high the lowest.
+    # Without this check we'd silently return low or high as if it were the YTM.
+    highest_price = bond.price(low)
+    lowest_price = bond.price(high)
+    if not lowest_price <= market_price <= highest_price:
+        raise ValueError(
+            f"No YTM between {low:.2%} and {high:.2%} gives a price of "
+            f"{market_price:.2f} (that range covers prices from "
+            f"{lowest_price:.2f} to {highest_price:.2f}). "
+            f"Check the price, or widen low/high."
+        )
+
     for iteration in range(max_iterations):
         mid = (low + high) / 2
         price_at_mid = bond.price(mid)
@@ -52,8 +72,7 @@ def solve_ytm(bond: Bond, market_price: float,
 
 
 if __name__ == "__main__":
-    # Reality check: take the bond from Phase 1, price it at r=8%,
-    # then feed that PRICE back in and confirm we recover r=8%.
+    # Round trip: price a bond at 8%, then recover 8% from that price.
     b = Bond(face_value=1000, coupon_rate=0.05, years_to_maturity=3, coupon_frequency=1)
 
     true_rate = 0.08

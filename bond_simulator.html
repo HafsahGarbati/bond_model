@@ -335,7 +335,7 @@
     </div>
   </section>
 
-  <footer>Built as a learning project — every formula here mirrors the Python core (bond.py, ytm.py, risk_metrics.py, vasicek.py, monte_carlo.py).</footer>
+  <footer>Every formula here mirrors the Python core (bond.py, ytm.py, risk_metrics.py, vasicek.py, monte_carlo.py).</footer>
 </div>
 
 <script>
@@ -360,10 +360,26 @@ function bondPrice(face, couponRate, years, freq, r){
   }
   return total;
 }
+// Price as of `elapsed` years from now: only payments still to come count.
+// Returns null if the bond has already matured. (mirrors Bond.price_at)
+function bondPriceAt(face, couponRate, years, freq, elapsed, r){
+  const flows = cashFlows(face, couponRate, years, freq).filter(([t]) => t > elapsed + 1e-9);
+  if(flows.length===0) return null;
+  let total = 0;
+  for(const [t,cash] of flows){
+    total += cash / Math.pow(1+r, t-elapsed);
+  }
+  return total;
+}
 
 // ============ YTM SOLVER (mirrors core/ytm.py, bisection) ============
+// If no rate in the search range fits the price, returns {rate:null, minPrice, maxPrice}
+// instead of passing off the edge of the range as the answer.
 function solveYTM(face, couponRate, years, freq, marketPrice, tol=0.0001, maxIter=100){
   let low=0.0001, high=2.0;
+  const maxPrice=bondPrice(face,couponRate,years,freq,low);
+  const minPrice=bondPrice(face,couponRate,years,freq,high);
+  if(!(marketPrice>=minPrice && marketPrice<=maxPrice)) return {rate:null, minPrice, maxPrice};
   let iterations=0;
   for(let i=0;i<maxIter;i++){
     iterations=i+1;
@@ -435,7 +451,7 @@ function runMonteCarlo(face,couponRate,years,freq,r0,kappa,theta,sigma,horizon,n
   for(let i=0;i<nSims;i++){
     let finalRate = simulateVasicekFinalRate(r0,kappa,theta,sigma,horizon,52,i+1);
     finalRate = Math.max(finalRate,-0.0099);
-    prices.push(bondPrice(face,couponRate,years,freq,finalRate));
+    prices.push(bondPriceAt(face,couponRate,years,freq,horizon,finalRate));
   }
   prices.sort((a,b)=>a-b);
   const n=prices.length;
@@ -520,7 +536,14 @@ $('marketPrice').addEventListener('input', ()=>{
 $('solveBtn').addEventListener('click', ()=>{
   const {face,coupon,years,freq} = getBondInputs();
   const marketPrice = +$('marketPrice').value;
-  const {rate, iterations} = solveYTM(face,coupon,years,freq,marketPrice);
+  const {rate, iterations, minPrice, maxPrice} = solveYTM(face,coupon,years,freq,marketPrice);
+  if(rate===null){
+    const totalPaid = cashFlows(face,coupon,years,freq).reduce((sum,[,cash])=>sum+cash,0);
+    $('ytmResult').textContent = marketPrice>maxPrice
+      ? `No positive yield fits this price. All of this bond's remaining payments add up to ${naira(totalPaid)}, so buying it at ${naira(marketPrice)} would earn you nothing or lose money. Check the price and the bond details above.`
+      : `This price is too low to solve: the yield would be above 200% a year (a price below about ${naira(minPrice)}). Check the price and the bond details above.`;
+    return;
+  }
   $('ytmResult').innerHTML =
     `Implied Yield to Maturity: <b style="color:var(--gold)">${pct(rate)}</b>` +
     ` <span style="color:var(--text-muted)">(converged in ${iterations} iterations of bisection search)</span>`;
@@ -532,6 +555,14 @@ $('simBtn').addEventListener('click', ()=>{
   const kappa = +$('kappa').value;
   const sigma = +$('sigma').value/100;
   const horizon = +$('horizon').value;
+
+  if(horizon >= years){
+    $('histWrap').style.display='none';
+    $('statsBlock').innerHTML = '';
+    $('skewNote').style.display='block';
+    $('skewNote').textContent = `This bond matures in ${years} year${years===1?'':'s'}, so there is no price to simulate ${horizon} year${horizon===1?'':'s'} ahead. Choose a horizon shorter than the bond's maturity.`;
+    return;
+  }
 
   const result = runMonteCarlo(face,coupon,years,freq,rate,kappa,theta,sigma,horizon,3000);
   drawHistogram(result.prices, result.p5, result.p95, result.mean);
@@ -551,7 +582,7 @@ $('simBtn').addEventListener('click', ()=>{
   if(Math.abs(skew) > result.median*0.01){
     note.innerHTML = `Notice the mean (${naira(result.mean)}) and median (${naira(result.median)}) don't match — that's <b>convexity</b> at work. Because price curves upward as rates fall, a rate drop lifts the price more than an equal-sized rate rise cuts it, skewing the outcomes upward.`;
   } else {
-    note.innerHTML = `Mean and median are close here — at this horizon and volatility, the convexity effect hasn't pulled the distribution noticeably off-center yet. Try raising volatility (σ) or the horizon to see it emerge.`;
+    note.innerHTML = `Mean and median are close here — at this horizon and volatility, the convexity effect hasn't pulled the distribution noticeably off-center yet. Try raising volatility (σ) or the bond's years to maturity to see it emerge.`;
   }
 });
 

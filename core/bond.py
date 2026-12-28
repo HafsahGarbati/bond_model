@@ -1,9 +1,11 @@
 """
 core/bond.py
 
-Represents a bond's cash flows and prices it by discounting those cash
-flows back to today. The YTM, risk metric and simulation modules all build
-on this one.
+The foundation of the whole project: represent a bond's cash flows,
+and price it by discounting those cash flows back to today.
+
+Everything else (YTM, duration, convexity, simulation) will
+call into this module.
 """
 
 from dataclasses import dataclass
@@ -26,7 +28,7 @@ class Bond:
 
     def cash_flows(self):
         """
-        Build the full list of (time_in_years, cash_amount) the bondholder
+        Builds the full list of (time_in_years, cash_amount) the bondholder
         receives. Every period pays a coupon; the FINAL period also repays
         the face value.
 
@@ -57,42 +59,10 @@ class Bond:
             total += cash / (1 + discount_rate) ** t
         return total
 
-    def remaining_cash_flows(self, elapsed_years: float):
-        """
-        The cash flows still to come once elapsed_years have passed, with
-        times re-measured from that future date.
-
-        Payments due on or before that date have already been paid out, so
-        they are dropped. A payment originally due at t is now only
-        (t - elapsed_years) away.
-        """
-        if elapsed_years < 0:
-            raise ValueError("elapsed_years cannot be negative")
-
-        # The tiny tolerance stops floating-point noise from keeping a payment
-        # that falls exactly on the valuation date.
-        return [(t - elapsed_years, cash) for t, cash in self.cash_flows()
-                if t > elapsed_years + 1e-9]
-
-    def price_at(self, elapsed_years: float, discount_rate: float) -> float:
-        """
-        Price the bond as of elapsed_years from now, discounting only the
-        cash flows that remain. price_at(0, r) is the same as price(r).
-
-        Coupons already received are NOT included. Between coupon dates this
-        is the "dirty" price (it includes accrued interest).
-        """
-        flows = self.remaining_cash_flows(elapsed_years)
-        if not flows:
-            raise ValueError(
-                f"Bond has already matured after {elapsed_years} years "
-                f"(years_to_maturity={self.years_to_maturity})"
-            )
-        return sum(cash / (1 + discount_rate) ** t for t, cash in flows)
-
 
 if __name__ == "__main__":
-    # Sanity check: face 1000, 5% annual coupon, 3 years, discount rate 5% -> price ~ 1000
+    # Quick sanity check using the example we just worked through by hand:
+    # face 1000, 5% annual coupon, 3 years, discount rate 5% -> price ~ 1000
     b = Bond(face_value=1000, coupon_rate=0.05, years_to_maturity=3, coupon_frequency=1)
 
     print("Cash flows:", b.cash_flows())
